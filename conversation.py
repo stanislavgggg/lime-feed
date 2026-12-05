@@ -23,6 +23,7 @@ from telegram.constants import ParseMode
 from config import State, COINPLAY_REG_URL
 from storage import get_user, update_user, get_preferences, append_history, log_barrier
 from ai_agent import get_ai_response
+import spend_guard
 from onboarding import (
     process_onboarding_answer, get_first_question,
     DONE_MSG, format_preferences_summary,
@@ -214,16 +215,19 @@ async def handle_message(bot: Bot, user_id: int, chat_id: int, text: str, lang: 
 
     # ── LAYER 3: Assistant ────────────────────────────────────────────────────
     ctx = await fetch_match_context()
-    ai  = await get_ai_response(
-        user_message  = text,
-        lang          = lang,
-        state         = state,
-        history       = history,
-        barriers      = barriers,
-        real_live     = ctx["live"],
-        real_upcoming = ctx["upcoming"],
-        prefs         = prefs,
-    )
+    if spend_guard.allow_user(user_id):  # USER_DAILY_LLM_CAP (2026-12-05)
+        ai  = await get_ai_response(
+            user_message  = text,
+            lang          = lang,
+            state         = state,
+            history       = history,
+            barriers      = barriers,
+            real_live     = ctx["live"],
+            real_upcoming = ctx["upcoming"],
+            prefs         = prefs,
+        )
+    else:
+        ai = spend_guard.capped_reply(lang)
 
     if ai["barrier"]:
         log_barrier(user_id, ai["barrier"])
